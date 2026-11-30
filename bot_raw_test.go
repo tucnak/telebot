@@ -110,6 +110,36 @@ func TestExtractOk(t *testing.T) {
 	}, extractOk(data))
 }
 
+func TestUnnamedError(t *testing.T) {
+	for _, tt := range []struct {
+		code        int
+		description string
+		text        string
+	}{
+		{400, "Bad Request: SOME_NEW_REFUSAL", "telegram: Bad Request: SOME_NEW_REFUSAL (400)"},
+		{403, "Forbidden: some: new refusal", "telegram: Forbidden: some: new refusal (403)"},
+		{400, "SOME_NEW_REFUSAL", "telegram: SOME_NEW_REFUSAL (400)"},
+	} {
+		b, srv := newFakeBot(t)
+		check := func(err error) {
+			t.Helper()
+			var apiErr *Error
+			require.True(t, errors.As(err, &apiErr), "got %T", err)
+			assert.Equal(t, tt.code, apiErr.Code)
+			assert.Equal(t, tt.description, apiErr.Description)
+			assert.EqualError(t, err, tt.text)
+		}
+
+		srv.ReplyError("sendMessage", tt.code, tt.description)
+		_, err := b.Send(ChatID(1), "hello")
+		check(err)
+
+		srv.ReplyError("sendDocument", tt.code, tt.description)
+		_, err = b.Send(ChatID(1), &Document{File: FromReader(strings.NewReader("x"))})
+		check(err)
+	}
+}
+
 func TestExtractMessage(t *testing.T) {
 	data := []byte(`{"ok":true,"result":true}`)
 	_, err := extractMessage(data)

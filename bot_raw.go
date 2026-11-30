@@ -350,7 +350,8 @@ func extractOk(data []byte) error {
 			RetryAfter: int(retryAfter.(float64)),
 		}
 	default:
-		err = fmt.Errorf("telegram: %s (%d)", e.Description, e.Code)
+		// The message keeps the whole description in the error's text.
+		err = NewError(e.Code, e.Description, e.Description)
 	}
 
 	return err
