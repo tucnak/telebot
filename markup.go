@@ -362,7 +362,7 @@ type InlineButton struct {
 func (t *InlineButton) MarshalJSON() ([]byte, error) {
 	type IB InlineButton
 
-	if t.Login != nil || t.WebApp != nil {
+	if t.Login != nil || t.WebApp != nil || t.CopyText != nil {
 		return json.Marshal(struct {
 			IB
 			InlineQueryChat string `json:"switch_inline_query_current_chat,omitempty"`
