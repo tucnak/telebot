@@ -14,17 +14,20 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"gopkg.in/telebot.v4/internal/redact"
 )
 
 // Raw lets you call any method of Bot API manually.
 // It also handles API errors, so you only need to unwrap
-// result field from json data.
+// result field from json data. Successful managed bot token calls return
+// credentials. Keep their results private.
 func (b *Bot) Raw(method string, payload interface{}) ([]byte, error) {
 	url := b.URL + "/bot" + b.Token + "/" + method
 
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(payload); err != nil {
-		return nil, err
+		return nil, redact.Error(err, b.Token)
 	}
 
 	// Cancel the request immediately without waiting for the timeout
@@ -47,28 +50,27 @@ func (b *Bot) Raw(method string, payload interface{}) ([]byte, error) {
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, &buf)
 	if err != nil {
-		return nil, wrapError(err)
+		return nil, b.wrapError(err)
 	}
 	req.Header.Set("Content-Type", "application/json")
 
-	resp, err := b.client.Do(req)
+	resp, err := b.httpClient().Do(req)
 	if err != nil {
-		return nil, wrapError(err)
+		return nil, b.wrapError(err)
 	}
 	resp.Close = true
 	defer resp.Body.Close()
 
 	data, err := io.ReadAll(resp.Body)
 	if err != nil {
-		return nil, wrapError(err)
+		return nil, b.wrapError(err)
 	}
 
 	if b.verbose {
-		verbose(method, payload, data)
+		b.verboseLog(method, payload, data)
 	}
 
-	// returning data as well
-	return data, extractOk(data)
+	return b.response(method, data)
 }
 
 // RawFiles calls any Bot API method like Raw, uploading files with it. Each
@@ -101,7 +103,7 @@ func (b *Bot) sendFiles(method string, files map[string]File, params map[string]
 		case f.FileReader != nil:
 			rawFiles[name] = f.FileReader
 		default:
-			return nil, fmt.Errorf("telebot: file for field %s doesn't exist", name)
+			return nil, fmt.Errorf("telebot: file for field %s doesn't exist", redact.Text(name, b.Token))
 		}
 	}
 
@@ -135,9 +137,9 @@ func (b *Bot) sendFiles(method string, files map[string]File, params map[string]
 
 	url := b.URL + "/bot" + b.Token + "/" + method
 
-	resp, err := b.client.Post(url, writer.FormDataContentType(), pipeReader)
+	resp, err := b.httpClient().Post(url, writer.FormDataContentType(), pipeReader)
 	if err != nil {
-		err = wrapError(err)
+		err = b.wrapError(err)
 		pipeReader.CloseWithError(err)
 		return nil, err
 	}
@@ -150,10 +152,10 @@ func (b *Bot) sendFiles(method string, files map[string]File, params map[string]
 
 	data, err := io.ReadAll(resp.Body)
 	if err != nil {
-		return nil, wrapError(err)
+		return nil, b.wrapError(err)
 	}
 
-	return data, extractOk(data)
+	return b.response(method, data)
 }
 
 func addFileToWriter(writer *multipart.Writer, filename, field string, file interface{}) error {
@@ -321,6 +323,7 @@ func extractOk(data []byte) error {
 		return nil
 	}
 
+	e.Description = redact.Text(e.Description, "")
 	err := Err(e.Description)
 	switch err {
 	case nil:
@@ -382,10 +385,10 @@ func extractMessage(data []byte) (*Message, error) {
 // secret token and the token of a payment provider.
 var secretParamRe = regexp.MustCompile(`"(secret_token|provider_token)":\s*"[^"]*"`)
 
-func verbose(method string, payload interface{}, data []byte) {
+func (b *Bot) verboseLog(method string, payload interface{}, data []byte) {
 	// The result of these methods is the token of a managed bot.
-	if (method == "getManagedBotToken" || method == "replaceManagedBotToken") && extractOk(data) == nil {
-		data = []byte(`{"ok":true,"result":"<redacted>"}`)
+	if tokenMethod(method) {
+		data = []byte(`"<redacted>"`)
 	}
 
 	body, _ := json.Marshal(payload)
@@ -393,6 +396,7 @@ func verbose(method string, payload interface{}, data []byte) {
 	body = bytes.ReplaceAll(body, []byte(`"{`), []byte(`{`))
 	body = bytes.ReplaceAll(body, []byte(`}"`), []byte(`}`))
 	body = secretParamRe.ReplaceAll(body, []byte(`"$1":"<redacted>"`))
+	data = secretParamRe.ReplaceAll(redact.Credential(data, b.Token), []byte(`"$1":"<redacted>"`))
 
 	indent := func(b []byte) string {
 		var buf bytes.Buffer
@@ -402,6 +406,25 @@ func verbose(method string, payload interface{}, data []byte) {
 
 	log.Printf(
 		"[verbose] telebot: sent request\nMethod: %v\nParams: %v\nResponse: %v",
-		method, indent(body), indent(data),
+		redact.Text(method, b.Token), redact.Text(indent(body), b.Token), redact.Text(indent(data), b.Token),
 	)
+}
+
+func tokenMethod(method string) bool {
+	return strings.EqualFold(method, "getManagedBotToken") || strings.EqualFold(method, "replaceManagedBotToken")
+}
+
+// A proxy can echo the authenticated request URL even in a successful
+// response. Only mask our own credential in results, never other bots'
+// tokens or unrelated message text.
+func (b *Bot) response(method string, data []byte) ([]byte, error) {
+	err := extractOk(data)
+	if err != nil {
+		data = []byte(redact.Text(string(redact.Credential(data, b.Token)), b.Token))
+		return data, extractOk(data)
+	}
+	if !tokenMethod(method) {
+		data = redact.Credential(data, b.Token)
+	}
+	return data, nil
 }

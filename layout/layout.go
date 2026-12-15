@@ -12,6 +12,7 @@ import (
 
 	"github.com/goccy/go-yaml"
 	tele "gopkg.in/telebot.v4"
+	"gopkg.in/telebot.v4/internal/redact"
 )
 
 type (
@@ -102,7 +103,8 @@ func rawNew(data []byte, funcs ...template.FuncMap) (*Layout, error) {
 		}
 	}
 
-	return &lt, yaml.Unmarshal(data, &lt)
+	err := yaml.Unmarshal(data, &lt)
+	return &lt, redact.Error(err, "")
 }
 
 // NewDefault parses the given layout file without localization features.
@@ -222,13 +224,13 @@ func (lt *Layout) CommandsLocale(locale string, args ...interface{}) (cmds []tel
 	for k, v := range lt.commands {
 		tmpl, err := lt.template(template.New(k).Funcs(lt.funcs), locale).Parse(v)
 		if err != nil {
-			log.Println("telebot/layout:", err)
+			lt.logError(err)
 			return nil
 		}
 
 		var buf bytes.Buffer
 		if err := tmpl.Execute(&buf, arg); err != nil {
-			log.Println("telebot/layout:", err)
+			lt.logError(err)
 			return nil
 		}
 
@@ -276,7 +278,7 @@ func (lt *Layout) TextLocale(locale, k string, args ...interface{}) string {
 
 	var buf bytes.Buffer
 	if err := lt.template(tmpl, locale).ExecuteTemplate(&buf, k, arg); err != nil {
-		log.Println("telebot/layout:", err)
+		lt.logError(err)
 	}
 
 	return buf.String()
@@ -345,24 +347,24 @@ func (lt *Layout) ButtonLocale(locale, k string, args ...interface{}) *tele.Btn 
 
 	data, err := yaml.Marshal(btn)
 	if err != nil {
-		log.Println("telebot/layout:", err)
+		lt.logError(err)
 		return nil
 	}
 
 	tmpl, err := lt.template(template.New(k).Funcs(lt.funcs), locale).Parse(string(data))
 	if err != nil {
-		log.Println("telebot/layout:", err)
+		lt.logError(err)
 		return nil
 	}
 
 	var buf bytes.Buffer
 	if err := tmpl.Execute(&buf, arg); err != nil {
-		log.Println("telebot/layout:", err)
+		lt.logError(err)
 		return nil
 	}
 
 	if err := yaml.Unmarshal(buf.Bytes(), &btn); err != nil {
-		log.Println("telebot/layout:", err)
+		lt.logError(err)
 		return nil
 	}
 
@@ -410,13 +412,13 @@ func (lt *Layout) MarkupLocale(locale, k string, args ...interface{}) *tele.Repl
 
 	var buf bytes.Buffer
 	if err := lt.template(markup.keyboard, locale).Execute(&buf, arg); err != nil {
-		log.Println("telebot/layout:", err)
+		lt.logError(err)
 	}
 
 	r := &tele.ReplyMarkup{}
 	if *markup.inline {
 		if err := yaml.Unmarshal(buf.Bytes(), &r.InlineKeyboard); err != nil {
-			log.Println("telebot/layout:", err)
+			lt.logError(err)
 		}
 	} else {
 		r.ResizeKeyboard = markup.ResizeKeyboard == nil || *markup.ResizeKeyboard
@@ -426,7 +428,7 @@ func (lt *Layout) MarkupLocale(locale, k string, args ...interface{}) *tele.Repl
 		r.Selective = markup.Selective
 
 		if err := yaml.Unmarshal(buf.Bytes(), &r.ReplyKeyboard); err != nil {
-			log.Println("telebot/layout:", err)
+			lt.logError(err)
 		}
 	}
 
@@ -481,7 +483,7 @@ func (lt *Layout) ResultLocale(locale, k string, args ...interface{}) tele.Resul
 
 	var buf bytes.Buffer
 	if err := lt.template(result.result, locale).Execute(&buf, arg); err != nil {
-		log.Println("telebot/layout:", err)
+		lt.logError(err)
 	}
 
 	var (
@@ -491,69 +493,69 @@ func (lt *Layout) ResultLocale(locale, k string, args ...interface{}) tele.Resul
 	)
 
 	if err := yaml.Unmarshal(data, &base); err != nil {
-		log.Println("telebot/layout:", err)
+		lt.logError(err)
 	}
 
 	switch base.Type {
 	case "article":
 		r = &tele.ArticleResult{ResultBase: base.ResultBase}
 		if err := yaml.Unmarshal(data, r); err != nil {
-			log.Println("telebot/layout:", err)
+			lt.logError(err)
 		}
 	case "audio":
 		r = &tele.AudioResult{ResultBase: base.ResultBase}
 		if err := yaml.Unmarshal(data, r); err != nil {
-			log.Println("telebot/layout:", err)
+			lt.logError(err)
 		}
 	case "contact":
 		r = &tele.ContactResult{ResultBase: base.ResultBase}
 		if err := yaml.Unmarshal(data, r); err != nil {
-			log.Println("telebot/layout:", err)
+			lt.logError(err)
 		}
 	case "document":
 		r = &tele.DocumentResult{ResultBase: base.ResultBase}
 		if err := yaml.Unmarshal(data, r); err != nil {
-			log.Println("telebot/layout:", err)
+			lt.logError(err)
 		}
 	case "gif":
 		r = &tele.GifResult{ResultBase: base.ResultBase}
 		if err := yaml.Unmarshal(data, r); err != nil {
-			log.Println("telebot/layout:", err)
+			lt.logError(err)
 		}
 	case "location":
 		r = &tele.LocationResult{ResultBase: base.ResultBase}
 		if err := json.Unmarshal(data, &r); err != nil {
-			log.Println("telebot/layout:", err)
+			lt.logError(err)
 		}
 	case "mpeg4_gif":
 		r = &tele.Mpeg4GifResult{ResultBase: base.ResultBase}
 		if err := yaml.Unmarshal(data, r); err != nil {
-			log.Println("telebot/layout:", err)
+			lt.logError(err)
 		}
 	case "photo":
 		r = &tele.PhotoResult{ResultBase: base.ResultBase}
 		if err := yaml.Unmarshal(data, r); err != nil {
-			log.Println("telebot/layout:", err)
+			lt.logError(err)
 		}
 	case "venue":
 		r = &tele.VenueResult{ResultBase: base.ResultBase}
 		if err := yaml.Unmarshal(data, r); err != nil {
-			log.Println("telebot/layout:", err)
+			lt.logError(err)
 		}
 	case "video":
 		r = &tele.VideoResult{ResultBase: base.ResultBase}
 		if err := yaml.Unmarshal(data, r); err != nil {
-			log.Println("telebot/layout:", err)
+			lt.logError(err)
 		}
 	case "voice":
 		r = &tele.VoiceResult{ResultBase: base.ResultBase}
 		if err := yaml.Unmarshal(data, r); err != nil {
-			log.Println("telebot/layout:", err)
+			lt.logError(err)
 		}
 	case "sticker":
 		r = &tele.StickerResult{ResultBase: base.ResultBase}
 		if err := yaml.Unmarshal(data, r); err != nil {
-			log.Println("telebot/layout:", err)
+			lt.logError(err)
 		}
 	default:
 		log.Println("telebot/layout: unsupported inline result type")
@@ -567,7 +569,7 @@ func (lt *Layout) ResultLocale(locale, k string, args ...interface{}) tele.Resul
 	if result.Markup != "" {
 		markup := lt.MarkupLocale(locale, result.Markup, args...)
 		if markup == nil {
-			log.Printf("telebot/layout: markup with name %s was not found\n", result.Markup)
+			log.Printf("telebot/layout: markup with name %s was not found\n", lt.redact(result.Markup))
 		} else {
 			r.SetReplyMarkup(markup)
 		}
@@ -590,4 +592,16 @@ func (lt *Layout) template(tmpl *template.Template, locale string) *template.Tem
 // IsInputMessageContent implements telebot.InputMessageContent.
 func (ResultContent) IsInputMessageContent() bool {
 	return true
+}
+
+func (lt *Layout) redact(s string) string {
+	var token string
+	if lt.pref != nil {
+		token = lt.pref.Token
+	}
+	return redact.Text(s, token)
+}
+
+func (lt *Layout) logError(err error) {
+	log.Println("telebot/layout:", lt.redact(err.Error()))
 }

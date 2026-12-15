@@ -13,6 +13,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"gopkg.in/telebot.v4/internal/redact"
 )
 
 // NewBot does try to build a Bot with token `token`, which
@@ -40,10 +42,11 @@ func NewBot(pref Settings) (*Bot, error) {
 	}
 
 	bot := &Bot{
-		Token:   pref.Token,
-		URL:     pref.URL,
-		Poller:  pref.Poller,
-		onError: pref.OnError,
+		Token:        pref.Token,
+		botLifecycle: &botLifecycle{},
+		URL:          pref.URL,
+		Poller:       pref.Poller,
+		onError:      pref.OnError,
 
 		Updates:  make(chan Update, pref.Updates),
 		handlers: make(map[string]HandlerFunc),
@@ -102,6 +105,12 @@ type Bot struct {
 	stop        chan chan struct{}
 	client      *http.Client
 
+	// Keep synchronization state behind a pointer so formatting a Bot value
+	// never copies a lock or races with Start and Stop.
+	*botLifecycle
+}
+
+type botLifecycle struct {
 	stopMu     sync.RWMutex
 	stopClient chan struct{}
 }
@@ -152,7 +161,7 @@ var defaultOnError = func(err error, c Context) {
 }
 
 func (b *Bot) OnError(err error, c Context) {
-	b.onError(err, c)
+	b.onError(redact.Error(err, b.Token), c)
 }
 
 func (b *Bot) debug(err error) {
@@ -1153,13 +1162,13 @@ func (b *Bot) Download(file *File, localFilename string) error {
 
 	out, err := os.Create(localFilename)
 	if err != nil {
-		return wrapError(err)
+		return b.wrapError(err)
 	}
 	defer out.Close()
 
 	_, err = io.Copy(out, reader)
 	if err != nil {
-		return wrapError(err)
+		return b.wrapError(err)
 	}
 
 	file.FileLocal = localFilename
@@ -1180,20 +1189,20 @@ func (b *Bot) File(file *File) (io.ReadCloser, error) {
 
 	req, err := http.NewRequest(http.MethodGet, url, nil)
 	if err != nil {
-		return nil, wrapError(err)
+		return nil, b.wrapError(err)
 	}
 
-	resp, err := b.client.Do(req)
+	resp, err := b.httpClient().Do(req)
 	if err != nil {
-		return nil, wrapError(err)
+		return nil, b.wrapError(err)
 	}
 
 	if resp.StatusCode != http.StatusOK {
 		resp.Body.Close()
-		return nil, fmt.Errorf("telebot: expected status 200 but got %s", resp.Status)
+		return nil, fmt.Errorf("telebot: expected status 200 but got %s", redact.Text(resp.Status, b.Token))
 	}
 
-	return resp.Body, nil
+	return &fileBody{resp.Body, b}, nil
 }
 
 // StopLiveLocation stops broadcasting live message location

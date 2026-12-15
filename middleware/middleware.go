@@ -5,6 +5,7 @@ import (
 	"log"
 
 	tele "gopkg.in/telebot.v4"
+	"gopkg.in/telebot.v4/internal/redact"
 )
 
 // AutoRespond returns a middleware that automatically responds
@@ -54,9 +55,9 @@ func Recover(onError ...RecoverFunc) tele.MiddlewareFunc {
 			defer func() {
 				if r := recover(); r != nil {
 					if err, ok := r.(error); ok {
-						f(err, c)
+						f(redact.Error(err, botToken(c)), c)
 					} else if s, ok := r.(string); ok {
-						f(errors.New(s), c)
+						f(errors.New(redact.Text(s, botToken(c))), c)
 					}
 				}
 			}()
@@ -64,4 +65,13 @@ func Recover(onError ...RecoverFunc) tele.MiddlewareFunc {
 			return next(c)
 		}
 	}
+}
+
+func botToken(c tele.Context) string {
+	if c != nil {
+		if b, ok := c.Bot().(*tele.Bot); ok && b != nil {
+			return b.Token
+		}
+	}
+	return ""
 }
