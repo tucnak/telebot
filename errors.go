@@ -3,8 +3,9 @@ package telebot
 import (
 	"errors"
 	"fmt"
-	"regexp"
 	"strings"
+
+	"gopkg.in/telebot.v4/internal/redact"
 )
 
 type (
@@ -60,10 +61,10 @@ func (err GroupError) Error() string {
 func NewError(code int, msgs ...string) *Error {
 	err := &Error{Code: code}
 	if len(msgs) >= 1 {
-		err.Description = msgs[0]
+		err.Description = redact.Text(msgs[0], "")
 	}
 	if len(msgs) >= 2 {
-		err.Message = msgs[1]
+		err.Message = redact.Text(msgs[1], "")
 	}
 	return err
 }
@@ -274,38 +275,10 @@ func wrapError(err error) error {
 	return fmt.Errorf("telebot: %w", redactToken(err))
 }
 
-var botTokenRe = regexp.MustCompile(`/bot\d+:[A-Za-z0-9_-]+`)
-
-// redactToken returns err with the bot token portion of any embedded
-// `/bot<id>:<secret>` path replaced by `/bot<token>`. errors.Is and
-// errors.As still find the cause, but not the errors that hold the token.
 func redactToken(err error) error {
-	if err == nil {
-		return nil
-	}
-	msg := err.Error()
-	redacted := botTokenRe.ReplaceAllString(msg, "/bot<token>")
-	if redacted == msg {
-		return err
-	}
-	return &redactedError{msg: redacted, wrapped: err}
+	return redact.Error(err, "")
 }
 
-type redactedError struct {
-	msg     string
-	wrapped error
-}
-
-func (e *redactedError) Error() string { return e.msg }
-
-// Unwrap returns the first error of the chain without the token in its
-// text, skipping those that have it, such as the *url.Error of a failed
-// request, which holds the request URL.
-func (e *redactedError) Unwrap() error {
-	for err := e.wrapped; err != nil; err = errors.Unwrap(err) {
-		if !botTokenRe.MatchString(err.Error()) {
-			return err
-		}
-	}
-	return nil
+func (b *Bot) wrapError(err error) error {
+	return fmt.Errorf("telebot: %w", redact.Error(err, b.Token))
 }

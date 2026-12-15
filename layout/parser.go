@@ -1,6 +1,7 @@
 package layout
 
 import (
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -10,6 +11,7 @@ import (
 	"github.com/goccy/go-yaml"
 	"github.com/spf13/viper"
 	tele "gopkg.in/telebot.v4"
+	"gopkg.in/telebot.v4/internal/redact"
 )
 
 type Settings struct {
@@ -25,7 +27,19 @@ type Settings struct {
 	LongPoller *tele.LongPoller `yaml:"long_poller"`
 }
 
-func (lt *Layout) UnmarshalYAML(data []byte) error {
+func (Settings) Format(s fmt.State, verb rune) { fmt.Fprint(s, "layout.Settings{Token:<redacted>}") }
+
+// MarshalJSON keeps credentials out of exported configuration.
+func (s Settings) MarshalJSON() ([]byte, error) {
+	type public Settings
+	s.URL = redact.Text(s.URL, s.Token)
+	s.Token = ""
+	return json.Marshal(public(s))
+}
+
+func (lt *Layout) UnmarshalYAML(data []byte) (err error) {
+	defer func() { err = redact.Error(err, "") }()
+
 	var aux struct {
 		Settings *Settings
 		Config   map[string]interface{}

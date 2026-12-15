@@ -57,7 +57,7 @@ type BotAccessSettings struct {
 	AddedUsers []User `json:"added_users,omitempty"`
 }
 
-// ManagedBotToken returns the token of a managed bot.
+// ManagedBotToken returns the token of a managed bot. Keep it private.
 //
 // Bot API: getManagedBotToken.
 func (b *Bot) ManagedBotToken(bot *User) (string, error) {
@@ -65,7 +65,7 @@ func (b *Bot) ManagedBotToken(bot *User) (string, error) {
 }
 
 // ReplaceManagedBotToken revokes the token of a managed bot and returns a
-// new one.
+// new one. Keep it private.
 //
 // Bot API: replaceManagedBotToken.
 func (b *Bot) ReplaceManagedBotToken(bot *User) (string, error) {
