@@ -375,17 +375,9 @@ func (t *InlineButton) MarshalJSON() ([]byte, error) {
 
 // With returns a copy of the button with data.
 func (t *InlineButton) With(data string) *InlineButton {
-	return &InlineButton{
-		Unique:            t.Unique,
-		Text:              t.Text,
-		IconCustomEmojiID: t.IconCustomEmojiID,
-		Style:             t.Style,
-		URL:               t.URL,
-		InlineQuery:       t.InlineQuery,
-		InlineQueryChat:   t.InlineQueryChat,
-		Login:             t.Login,
-		Data:              data,
-	}
+	cp := *t
+	cp.Data = data
+	return &cp
 }
 
 func (b Btn) Reply() *ReplyButton {
