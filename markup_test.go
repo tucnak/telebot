@@ -85,3 +85,22 @@ func TestRequestChatButtonSendsChatIsChannel(t *testing.T) {
 	require.NoError(t, err)
 	assert.JSONEq(t, `{"text":"User","request_users":{"request_id":3}}`, string(data))
 }
+
+func TestInlineButtonWithKeepsFields(t *testing.T) {
+	btn := &InlineButton{
+		Unique:                "open",
+		Text:                  "Open",
+		WebApp:                &WebApp{URL: "https://example.com"},
+		InlineQueryChosenChat: &SwitchInlineQuery{Query: "hi"},
+		CopyText:              &CopyTextButton{Text: "copy me"},
+		Pay:                   true,
+		Disabled:              &DisabledButton{},
+	}
+	got := btn.With("payload")
+	assert.Equal(t, "payload", got.Data)
+	assert.Equal(t, btn.WebApp, got.WebApp)
+	assert.Equal(t, btn.InlineQueryChosenChat, got.InlineQueryChosenChat)
+	assert.Equal(t, btn.CopyText, got.CopyText)
+	assert.True(t, got.Pay)
+	assert.Equal(t, btn.Disabled, got.Disabled)
+}
