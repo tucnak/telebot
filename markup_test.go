@@ -71,6 +71,19 @@ func TestDisabledInlineButton(t *testing.T) {
 	assert.Contains(t, string(data), `"disabled":{}`)
 }
 
+func TestCopyTextButtonSendsNoInlineQuery(t *testing.T) {
+	// Telegram ignores copy_text beside even an empty inline query.
+	r := &ReplyMarkup{}
+	r.Inline(r.Row(r.CopyText("Copy", "text"), r.QueryChat("Search", "")))
+
+	data, err := json.Marshal(r)
+	require.NoError(t, err)
+	assert.JSONEq(t, `{"inline_keyboard":[[
+		{"text":"Copy","copy_text":{"text":"text"}},
+		{"text":"Search","switch_inline_query_current_chat":""}
+	]]}`, string(data))
+}
+
 func TestRequestChatButtonSendsChatIsChannel(t *testing.T) {
 	// chat_is_channel is required: false asks for a group.
 	data, err := json.Marshal(ReplyButton{Text: "Group", Chat: &ReplyRecipient{ID: 1}})
