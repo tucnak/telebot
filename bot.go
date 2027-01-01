@@ -750,6 +750,8 @@ func (b *Bot) EditReplyMarkup(msg Editable, markup *ReplyMarkup, opts ...interfa
 	if markup == nil {
 		// will delete reply markup
 		markup = &ReplyMarkup{}
+	} else {
+		markup = markup.copy()
 	}
 
 	processButtons(markup.InlineKeyboard)
