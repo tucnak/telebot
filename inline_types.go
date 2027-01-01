@@ -65,6 +65,7 @@ func (r *ResultBase) Process(b *Bot) {
 		c.ParseMode = mode
 	}
 	if r.ReplyMarkup != nil {
+		r.ReplyMarkup = r.ReplyMarkup.copy()
 		processButtons(r.ReplyMarkup.InlineKeyboard)
 	}
 }

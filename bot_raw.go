@@ -280,8 +280,8 @@ func (b *Bot) forwardCopyMany(to Recipient, msgs []Editable, key string, opts ..
 		return nil, err
 	}
 
-	if len(opts) > 0 {
-		b.embedSendOptions(params, opts[0])
+	if len(opts) > 0 && opts[0] != nil {
+		b.embedSendOptions(params, opts[0].copy())
 	}
 
 	data, err := b.Raw(key, params)

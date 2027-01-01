@@ -159,6 +159,8 @@ func (b *Bot) EditEphemeralReplyMarkup(msg *Message, markup *ReplyMarkup) error 
 
 	if markup == nil {
 		markup = &ReplyMarkup{}
+	} else {
+		markup = markup.copy()
 	}
 	processButtons(markup.InlineKeyboard)
 	data, _ := json.Marshal(markup)
